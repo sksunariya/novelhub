@@ -365,7 +365,10 @@ const refundOrder = asyncHandler(async (req, res) => {
   const result = await orderService.clawbackOrder(order, { source: 'admin' });
 
   const user = await User.findById(order.user);
-  if (user) await creditNotifications.refundProcessed(user, { amount: result.clawedBack, orderNumber: order.orderNumber });
+  // A full-novel refund takes back no credits, so the credits notice would read "0 credits".
+  if (user && order.kind !== 'novel') {
+    await creditNotifications.refundProcessed(user, { amount: result.clawedBack, orderNumber: order.orderNumber });
+  }
 
   await audit(req, 'order.refund', 'order', order._id, [
     { key: 'status', before: 'captured', after: order.status },

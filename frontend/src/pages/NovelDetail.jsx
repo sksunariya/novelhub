@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { BookOpen, BookmarkPlus, BookmarkCheck, Eye, List, Star, Play, Search, ArrowUpDown, Clock, Lock, Check } from 'lucide-react';
+import { BookOpen, BookmarkPlus, BookmarkCheck, Eye, List, Star, Play, Search, ArrowUpDown, Clock, Lock, Check, ShoppingBag } from 'lucide-react';
 import client from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import PageTransition from '../components/PageTransition';
@@ -9,6 +9,8 @@ import Spinner from '../components/Spinner';
 import StarRating from '../components/StarRating';
 import CommentCard from '../components/CommentCard';
 import CreditAmount from '../components/credits/CreditAmount';
+import BuyNovelModal from '../components/store/BuyNovelModal';
+import { getNovelOffer } from '../api/monetization';
 import { formatRelativeTime, formatExactDateTime } from '../utils/dateUtils';
 import DeletedItemModal from '../components/DeletedItemModal';
 import { ANCHORS, readHashTarget, isTargetInItems } from '../utils/hashTarget';
@@ -96,6 +98,8 @@ const NovelDetail = () => {
   const [isReviewFocused, setIsReviewFocused] = useState(false);
   const [showDeletedModal, setShowDeletedModal] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [novelOffer, setNovelOffer] = useState(null);
+  const [buyingNovel, setBuyingNovel] = useState(false);
 
   const reactToReview = (action) => async (reviewId) => {
     if (!user) return navigate('/login');
@@ -184,6 +188,18 @@ const NovelDetail = () => {
   useEffect(() => {
     load();
   }, [load]);
+
+  // The full-novel offer is separate from the novel payload so a store or
+  // pricing problem can never stop the page itself from loading.
+  const loadOffer = useCallback(() => {
+    getNovelOffer(slug)
+      .then(setNovelOffer)
+      .catch(() => setNovelOffer(null));
+  }, [slug]);
+
+  useEffect(() => {
+    loadOffer();
+  }, [loadOffer, user]);
 
   const reviewTarget = readHashTarget(hash, ANCHORS.REVIEW);
 
@@ -339,7 +355,36 @@ const NovelDetail = () => {
               {inLibrary ? <BookmarkCheck className="h-4 w-4" aria-hidden="true" /> : <BookmarkPlus className="h-4 w-4" aria-hidden="true" />}
               {inLibrary ? 'In Library' : 'Add to Library'}
             </button>
+            {novelOffer?.owned ? (
+              <span className="flex items-center gap-2 rounded-full border border-emerald-500/40 px-6 py-3 font-semibold text-emerald-400">
+                <Check className="h-4 w-4" aria-hidden="true" />
+                You own the full novel
+              </span>
+            ) : (
+              novelOffer?.available &&
+              chapters.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => (user ? setBuyingNovel(true) : navigate('/login'))}
+                  className="flex cursor-pointer items-center gap-2 rounded-full border border-line px-6 py-3 font-semibold text-silver transition-colors duration-200 hover:border-crimson/60 hover:text-crimson-soft"
+                  title="One payment unlocks every chapter, including chapters released later"
+                >
+                  <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+                  Buy full novel{novelOffer.price?.formatted ? ` · ${novelOffer.price.formatted}` : ''}
+                </button>
+              )
+            )}
           </div>
+          <BuyNovelModal
+            open={buyingNovel}
+            onClose={() => setBuyingNovel(false)}
+            novel={novel}
+            onPurchased={() => {
+              // Refresh ownership and the chapter list's lock badges.
+              loadOffer();
+              load();
+            }}
+          />
         </div>
       </div>
 

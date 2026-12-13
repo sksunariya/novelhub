@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { ORDER_STATUS } = require('../config/constants');
+const { ORDER_STATUS, ORDER_KINDS } = require('../config/constants');
 
 // Declared as its own schema because the field is called `type`, which is also
 // Mongoose's typeKey. Written inline as `{ at, type: String, source, data }`,
@@ -22,7 +22,17 @@ const orderSchema = new mongoose.Schema(
     orderNumber: { type: String, required: true, unique: true },
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
 
+    // Absent on orders that predate full-novel purchases; those are credit packs.
+    kind: { type: String, enum: Object.values(ORDER_KINDS), default: ORDER_KINDS.CREDITS },
+
     pack: { type: mongoose.Schema.Types.ObjectId, ref: 'CreditPack' },
+    // Set when kind is 'novel'. Snapshot for the same reason as packSnapshot.
+    novel: { type: mongoose.Schema.Types.ObjectId, ref: 'Novel' },
+    novelSnapshot: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    // `${user}:${novel}` while a full-novel order is being captured or is paid.
+    // Unique, so only one order per reader per novel can ever take money.
+    // Cleared when the capture fails or the order is fully refunded.
+    novelClaimKey: { type: String, default: undefined },
     // Frozen copy: the pack may be repriced or deleted later, and a receipt
     // must always show what was actually bought.
     packSnapshot: { type: mongoose.Schema.Types.Mixed, default: {} },
@@ -89,6 +99,10 @@ orderSchema.index(
 orderSchema.index(
   { paypalCaptureId: 1 },
   { unique: true, partialFilterExpression: { paypalCaptureId: { $type: 'string' } } }
+);
+orderSchema.index(
+  { novelClaimKey: 1 },
+  { unique: true, partialFilterExpression: { novelClaimKey: { $type: 'string' } } }
 );
 orderSchema.index({ user: 1, createdAt: -1 });
 orderSchema.index({ status: 1, quoteExpiresAt: 1 });

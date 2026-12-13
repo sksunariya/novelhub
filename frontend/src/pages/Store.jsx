@@ -73,6 +73,13 @@ const Store = () => {
       <header className="mb-8">
         <h1 className="font-display text-2xl font-bold text-silver">{storeHeading}</h1>
         {storeSubheading && <p className="mt-1 text-sm text-silver-muted">{storeSubheading}</p>}
+        <p className="mt-3 text-sm text-silver-muted">
+          Want a whole story?{' '}
+          <Link to="/browse" className="font-semibold text-crimson-soft hover:underline">
+            Buy any full novel instead
+          </Link>{' '}
+          — one payment unlocks every chapter, including new ones.
+        </p>
         {/* Heavy readers are better off subscribing; hiding that would be selling
             them the worse deal on purpose. */}
         {subscriptionsEnabled && (

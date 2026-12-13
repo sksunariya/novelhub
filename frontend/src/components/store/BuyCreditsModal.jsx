@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PayPalScriptProvider, PayPalButtons } from '@paypal/react-paypal-js';
-import { X, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { X, CheckCircle2, AlertTriangle, BookOpen } from 'lucide-react';
 import useCreditPurchase from './useCreditPurchase';
 import PackCard from './PackCard';
 import CreditAmount from '../credits/CreditAmount';
@@ -22,7 +23,11 @@ import { useMonetization } from '../../context/MonetizationContext';
  * that actually solves the reader's problem can be pre-selected instead of
  * making them work it out.
  */
-const BuyCreditsModal = ({ open, onClose, shortfall = 0, reason = '', onPurchased }) => {
+/**
+ * `onBuyNovel`, when given, offers the novel the reader is in as a one-off
+ * purchase instead of credits. Without it the footer links to browsing.
+ */
+const BuyCreditsModal = ({ open, onClose, shortfall = 0, reason = '', onPurchased, onBuyNovel, novelTitle = '' }) => {
   const { requireTerms, refundPolicy } = useMonetization();
   // Loading is deferred until the dialog is actually opened. This component
   // mounts on every page that shows a balance, and fetching eagerly would cost
@@ -226,6 +231,31 @@ const BuyCreditsModal = ({ open, onClose, shortfall = 0, reason = '', onPurchase
             {selected.isEstimate && ` (charged as $${(selected.priceUsdCents / 100).toFixed(2)})`}
           </p>
         )}
+
+        <div className="mt-5 border-t border-line pt-4 text-center">
+          {onBuyNovel ? (
+            <button
+              type="button"
+              onClick={onBuyNovel}
+              className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-crimson-soft hover:underline"
+            >
+              <BookOpen className="h-4 w-4" aria-hidden="true" />
+              Buy {novelTitle ? `“${novelTitle}”` : 'this full novel'} instead
+            </button>
+          ) : (
+            <Link
+              to="/browse"
+              onClick={onClose}
+              className="inline-flex items-center gap-2 text-sm font-semibold text-crimson-soft hover:underline"
+            >
+              <BookOpen className="h-4 w-4" aria-hidden="true" />
+              Buy any full novel instead
+            </Link>
+          )}
+          <p className="mt-1 text-xs text-silver-muted">
+            One payment unlocks every chapter of a novel, including chapters released later.
+          </p>
+        </div>
       </>
     );
   };

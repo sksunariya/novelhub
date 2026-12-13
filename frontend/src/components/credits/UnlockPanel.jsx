@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Coins, Lock, LogIn, Clock } from 'lucide-react';
-import { unlockChapter } from '../../api/monetization';
+import { unlockChapter, getNovelOffer } from '../../api/monetization';
 import { useMonetization } from '../../context/MonetizationContext';
 import { REDIRECT_PARAM } from '../../utils/readingGate';
 import CreditAmount from './CreditAmount';
 import BuyCreditsModal from '../store/BuyCreditsModal';
+import BuyNovelModal from '../store/BuyNovelModal';
 
 const formatWhen = (iso) => {
   if (!iso) return 'soon';
@@ -28,6 +29,17 @@ const UnlockPanel = ({ gate, novel, chapter, user, onUnlocked }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [buying, setBuying] = useState(false);
+  const [buyingNovel, setBuyingNovel] = useState(false);
+  // Fetched only once the credits dialog opens, so the gate costs no extra
+  // request for readers who never open it.
+  const [novelOffer, setNovelOffer] = useState(null);
+  useEffect(() => {
+    if (!buying || novelOffer) return;
+    getNovelOffer(novel.slug)
+      .then(setNovelOffer)
+      .catch(() => setNovelOffer({ available: false }));
+  }, [buying, novelOffer, novel.slug]);
+  const canBuyNovel = Boolean(novelOffer?.available && !novelOffer?.owned);
   // The balance the reader has *now*, which diverges from the gate's copy the
   // moment they top up without leaving the page.
   const [liveBalance, setLiveBalance] = useState(null);
@@ -161,6 +173,23 @@ const UnlockPanel = ({ gate, novel, chapter, user, onUnlocked }) => {
         onPurchased={(result) => {
           if (typeof result.balance === 'number') setLiveBalance(result.balance);
         }}
+        novelTitle={novel.title}
+        onBuyNovel={
+          canBuyNovel
+            ? () => {
+                setBuying(false);
+                setBuyingNovel(true);
+              }
+            : undefined
+        }
+      />
+
+      <BuyNovelModal
+        open={buyingNovel}
+        onClose={() => setBuyingNovel(false)}
+        novel={novel}
+        // Owning the novel opens this chapter, so the gate re-checks access.
+        onPurchased={() => onUnlocked && onUnlocked()}
       />
     </div>
   );

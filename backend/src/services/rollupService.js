@@ -20,7 +20,7 @@ const CreditBucket = require('../models/CreditBucket');
 const Order = require('../models/Order');
 const Novel = require('../models/Novel');
 const settingsService = require('./settingsService');
-const { ORDER_STATUS, CREDIT_TRANSACTION_TYPES } = require('../config/constants');
+const { ORDER_STATUS, CREDIT_TRANSACTION_TYPES, REVENUE_EVENT_KINDS } = require('../config/constants');
 
 // Day keys and bounds are in the reporting zone (IST), not UTC.
 const { dayKey, dayBounds, recentDays } = require('../utils/reportingDay');
@@ -55,7 +55,17 @@ const rebuildChapterDay = async (day) => {
           _id: '$chapter',
           novel: { $first: '$novel' },
           chapterNumber: { $max: '$chapterNumber' },
-          unlocks: { $sum: { $cond: [{ $gt: ['$attributedUsdMicros', 0] }, 1, 0] } },
+          // A full-novel purchase books cash on many chapters at once; counting
+          // each as an unlock would inflate unlocks and conversion.
+          unlocks: {
+            $sum: {
+              $cond: [
+                { $and: [{ $gt: ['$attributedUsdMicros', 0] }, { $ne: ['$kind', REVENUE_EVENT_KINDS.NOVEL_PURCHASE] }] },
+                1,
+                0,
+              ],
+            },
+          },
           zeroCashUnlocks: {
             $sum: { $cond: [{ $eq: ['$attributedUsdMicros', 0] }, 1, 0] },
           },

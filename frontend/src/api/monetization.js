@@ -26,6 +26,15 @@ export const captureOrder = (orderId) =>
 
 export const getOrders = (params = {}) => client.get('/store/orders', { params }).then((r) => r.data);
 
+// --- full-novel purchase --------------------------------------------------
+
+/** Full-novel price for a novel, in the buyer's currency. Also says if they own it. */
+export const getNovelOffer = (slug, currency) =>
+  client.get(`/store/novels/${slug}/offer`, { params: currency ? { currency } : {} }).then((r) => r.data);
+
+/** Create a real-money order for a whole novel. Capture with `captureOrder`. */
+export const createNovelOrder = (payload) => client.post('/store/novel-orders', payload).then((r) => r.data);
+
 // --- subscriptions --------------------------------------------------------
 
 export const getPlans = () => client.get('/subscriptions/plans').then((r) => r.data);

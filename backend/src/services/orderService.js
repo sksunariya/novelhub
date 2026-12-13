@@ -17,6 +17,7 @@ const creditService = require('./creditService');
 const settingsService = require('./settingsService');
 const {
   ORDER_STATUS,
+  ORDER_KINDS,
   CREDIT_TRANSACTION_TYPES,
   CREDIT_SOURCES,
   CREDIT_REF_TYPES,
@@ -59,7 +60,12 @@ const assertPackLimits = async (pack, user) => {
     if (count >= pack.limits.perUserPerDay) throw fail('Daily purchase limit reached for this pack', 429);
   }
   if (pack.visibility.firstPurchaseOnly) {
-    const any = await Order.countDocuments({ user: user._id, status: ORDER_STATUS.CAPTURED });
+    // Full-novel orders are not credit purchases, so they don't spend the offer.
+    const any = await Order.countDocuments({
+      user: user._id,
+      status: ORDER_STATUS.CAPTURED,
+      kind: { $ne: ORDER_KINDS.NOVEL },
+    });
     if (any > 0) throw fail('This offer is for first-time purchases only', 403);
   }
 };
@@ -192,6 +198,10 @@ const createOrder = async ({ user, packId, currencyCode, ipCountry, ipAddress, u
  */
 const creditOrder = async (order, { source = 'client' } = {}) => {
   if (order.creditedAt) return { credited: false, alreadyCredited: true };
+  // A full-novel order grants the novel, not credits. Same guard, same callers.
+  if (order.kind === ORDER_KINDS.NOVEL) {
+    return require('./novelPurchaseService').fulfil(order, { source });
+  }
 
   const result = await creditService.credit({
     user: order.user,
@@ -261,10 +271,26 @@ const captureOrder = async (order, { source = 'client' } = {}) => {
     throw fail('This order is no longer valid', 409);
   }
 
-  const response = await paypalService.captureOrder(order.paypalOrderId);
+  // One paid order per reader per novel: refused here, before any money moves.
+  const isNovel = order.kind === ORDER_KINDS.NOVEL;
+  const novelPurchases = isNovel ? require('./novelPurchaseService') : null;
+  if (isNovel) await novelPurchases.claimForCapture(order, { source });
+
+  let response;
+  try {
+    response = await paypalService.captureOrder(order.paypalOrderId);
+  } catch (error) {
+    // A failed call does not prove nothing was captured: a timeout can lose
+    // the reply to a capture that went through. Release only if PayPal says so.
+    if (isNovel) await novelPurchases.releaseClaimIfNotCaptured(order);
+    throw error;
+  }
   const capture = readCapture(response);
 
   if (capture.status !== 'COMPLETED') {
+    // PENDING can still complete later and arrive by webhook, so only a
+    // definite failure frees the reader to try again.
+    if (isNovel && ['DECLINED', 'FAILED'].includes(capture.status)) await novelPurchases.releaseClaim(order);
     order.status = ORDER_STATUS.FAILED;
     order.failureReason = `capture status ${capture.status}`;
     order.log('capture_failed', source, capture);
@@ -278,6 +304,10 @@ const captureOrder = async (order, { source = 'client' } = {}) => {
   const amountMatches = Math.abs(capture.amountMinorRaw - expected) < 0.005;
 
   if (!currencyMatches || !amountMatches) {
+    // Money was taken, so support must be able to refund it, and the refund
+    // is what frees a full-novel claim. Kept to novel orders so credit-pack
+    // behaviour is unchanged.
+    if (isNovel && capture.id) order.paypalCaptureId = capture.id;
     order.status = ORDER_STATUS.DISPUTED;
     order.failureReason = `captured ${capture.amountMinorRaw} ${capture.currency}, expected ${expected} ${order.chargeCurrency}`;
     order.log('amount_mismatch', source, { capture, expected, expectedCurrency: order.chargeCurrency });
@@ -308,6 +338,36 @@ const captureOrder = async (order, { source = 'client' } = {}) => {
  * decides whether the balance is allowed to go negative.
  */
 const clawbackOrder = async (order, { refundedUsdCents = null, source = 'webhook' } = {}) => {
+  // No credits were issued for a full-novel order, so nothing is clawed back
+  // from the wallet: the revenue is reversed and, on a full refund, the novel
+  // is taken back. Runs even if the novel was never granted (e.g. an amount
+  // mismatch refunded by support), so the purchase claim is released and the
+  // reader can buy again.
+  if (order.kind === ORDER_KINDS.NOVEL) {
+    if (!order.creditedAt && !order.paypalCaptureId && !order.novelClaimKey) return { clawedBack: 0 };
+    const ratio =
+      order.netUsdCents > 0
+        ? Math.max(0, Math.min(1, (refundedUsdCents === null ? order.netUsdCents : refundedUsdCents) / order.netUsdCents))
+        : 1;
+    order.refundedUsdCents = refundedUsdCents === null ? order.netUsdCents : refundedUsdCents;
+    order.status =
+      order.refundedUsdCents >= order.netUsdCents ? ORDER_STATUS.REFUNDED : ORDER_STATUS.PARTIALLY_REFUNDED;
+    const reversal = await require('./novelPurchaseService')
+      .reverse(order, { ratio, source })
+      .catch((error) => {
+        order.log('revenue_reversal_failed', source, { message: error.message });
+        return { reversed: 0, events: 0, revoked: false };
+      });
+    order.log('clawback', source, {
+      credits: 0,
+      revenueReversedUsdMicros: reversal.reversed,
+      chaptersAdjusted: reversal.events,
+      novelRevoked: reversal.revoked,
+    });
+    await order.save();
+    return { clawedBack: 0, shortfall: 0, revenueReversed: reversal.reversed, novelRevoked: reversal.revoked };
+  }
+
   if (!order.creditedAt) return { clawedBack: 0 };
 
   const snapshot = await settingsService.snapshot();

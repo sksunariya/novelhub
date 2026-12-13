@@ -1,4 +1,6 @@
 const Order = require('../models/Order');
+const Novel = require('../models/Novel');
+const novelPurchaseService = require('../services/novelPurchaseService');
 const orderService = require('../services/orderService');
 const fxService = require('../services/fxService');
 const paypalService = require('../services/paypalService');
@@ -130,6 +132,8 @@ const captureOrder = asyncHandler(async (req, res) => {
   res.json({
     orderNumber: order.orderNumber,
     status: order.status,
+    kind: order.kind || 'credits',
+    novel: order.novelSnapshot || undefined,
     creditsAdded: order.totalCredits,
     alreadyCredited: result.alreadyCredited,
     balance,
@@ -159,6 +163,8 @@ const listOrders = asyncHandler(async (req, res) => {
         decimals: order.chargeDecimals,
       },
       pack: order.packSnapshot,
+      kind: order.kind || 'credits',
+      novel: order.novelSnapshot || undefined,
       refundedUsdCents: order.refundedUsdCents,
       createdAt: order.createdAt,
     })),
@@ -168,4 +174,62 @@ const listOrders = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { getStoreConfig, getPacks, createOrder, captureOrder, listOrders };
+// GET /api/store/novels/:slug/offer?currency=EUR
+// The full-novel price for the novel page, in the buyer's currency.
+const getNovelOffer = asyncHandler(async (req, res) => {
+  const novel = await Novel.findOne({ slug: req.params.slug, published: true });
+  if (!novel) return res.status(404).json({ message: 'Novel not found' });
+  const result = await novelPurchaseService.quote({
+    novel,
+    user: req.user,
+    currencyCode: req.query.currency,
+    ipCountry: await detectCountry(req),
+  });
+  res.json(result);
+});
+
+// POST /api/store/novel-orders   { novelSlug, currency }
+// Capture goes through the same POST /api/store/orders/:id/capture.
+const createNovelOrder = asyncHandler(async (req, res) => {
+  const { novelSlug, currency } = req.body || {};
+  // A string only: an object here ({ $ne: null }) would be a query operator.
+  if (!novelSlug || typeof novelSlug !== 'string') return res.status(400).json({ message: 'novelSlug is required' });
+  const novel = await Novel.findOne({ slug: novelSlug, published: true });
+  if (!novel) return res.status(404).json({ message: 'Novel not found' });
+
+  const origin = req.headers.origin || '';
+  const base = (/^https?:\/\//.test(origin) ? origin : process.env.CLIENT_URL || '').replace(/\/+$/, '');
+  const back = base ? `${base}/novel/${novel.slug}` : '';
+
+  const { order, paypalOrder } = await novelPurchaseService.createOrder({
+    user: req.user,
+    novel,
+    currencyCode: currency,
+    ipCountry: await detectCountry(req),
+    ipAddress: req.ip,
+    userAgent: req.headers['user-agent'],
+    returnUrl: back ? `${back}?paypal=return` : '',
+    cancelUrl: back ? `${back}?paypal=cancel` : '',
+  });
+
+  res.status(201).json({
+    orderId: order._id,
+    orderNumber: order.orderNumber,
+    paypalOrderId: paypalOrder.id,
+    status: paypalOrder.status,
+    charge: {
+      currency: order.chargeCurrency,
+      amountMinor: order.chargeAmountMinor,
+      decimals: order.chargeDecimals,
+    },
+    display: {
+      currency: order.displayCurrency,
+      amountMinor: order.displayAmountMinor,
+      isEstimate: order.isEstimateDisplay,
+    },
+    novel: order.novelSnapshot,
+    expiresAt: order.quoteExpiresAt,
+  });
+});
+
+module.exports = { getStoreConfig, getPacks, createOrder, captureOrder, listOrders, getNovelOffer, createNovelOrder };

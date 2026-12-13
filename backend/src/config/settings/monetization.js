@@ -203,6 +203,15 @@ const settings = [
     label: 'When both gates apply',
   },
   {
+    key: 'pricing.defaultFullNovelUsdCents',
+    section: SECTIONS.PRICING,
+    type: 'money_usd_cents',
+    default: 0,
+    max: 10000000,
+    label: 'Default full-novel price',
+    help: 'Real-money price to buy a whole novel, including chapters published later. A novel can set its own price. 0 = novels without their own price are not sold whole.',
+  },
+  {
     key: 'pricing.allowBulkUnlock',
     section: SECTIONS.PRICING,
     type: 'boolean',

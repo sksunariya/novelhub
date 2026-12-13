@@ -106,6 +106,18 @@ const subscriptionContext = async (user, novel) => {
   };
 };
 
+/** Full-novel buyers own every chapter, including ones published later. */
+const ownsWholeNovel = (userId, novelId) =>
+  userId ? require('./novelPurchaseService').ownsNovel(userId, novelId) : Promise.resolve(false);
+
+const novelOwnedAccess = () => ({
+  locked: false,
+  owned: true,
+  priceCredits: 0,
+  reason: PRICE_REASONS.OWNED,
+  viaNovelPurchase: true,
+});
+
 const ownedChapterIds = async (userId, novelId) => {
   if (!userId) return new Set();
   const rows = await ChapterAccess.find({ user: userId, novel: novelId }).select('chapter expiresAt');
@@ -129,6 +141,7 @@ const resolveAccess = async ({
   rules,
   ownedIds = null,
   subscriptionCtx = null,
+  novelOwned = null,
   now = new Date(),
 }) => {
   // Checked before every other gate, including early access: the owner needs
@@ -170,6 +183,11 @@ const resolveAccess = async ({
       };
     }
   }
+
+  // Checked after early access on purpose: a full-novel buyer gets each new
+  // chapter when it is released to everyone, not ahead of subscribers.
+  const wholeNovel = novelOwned !== null ? novelOwned : await ownsWholeNovel(user && user._id, novel._id);
+  if (wholeNovel) return novelOwnedAccess();
 
   if (sub.unmetered) {
     return { locked: false, free: true, reason: PRICE_REASONS.SUBSCRIPTION, viaSubscription: true };
@@ -220,11 +238,12 @@ const resolveNovelChapters = async ({ novel, chapters, user, now = new Date() })
   // The list must agree with what the reader sees when they open a chapter, so
   // it goes through the same subscription context the single-chapter resolver
   // uses rather than reimplementing the perk rules.
-  const [config, rules, ownedIds, sub] = await Promise.all([
+  const [config, rules, ownedIds, sub, wholeNovel] = await Promise.all([
     pricingConfig(),
     loadRules(),
     ownedChapterIds(user && user._id, novel._id),
     subscriptionContext(user, novel),
+    ownsWholeNovel(user && user._id, novel._id),
   ]);
 
   return chapters.map((chapter) => {
@@ -247,6 +266,8 @@ const resolveNovelChapters = async ({ novel, chapters, user, now = new Date() })
         };
       }
     }
+
+    if (wholeNovel) return { chapter, ...novelOwnedAccess() };
 
     if (sub.unmetered) {
       return {
@@ -507,6 +528,9 @@ const unlockChapters = async ({ user, novel, chapters }) => {
 
   const rules = await loadRules();
   const ownedIds = await ownedChapterIds(user._id, novel._id);
+  if (await ownsWholeNovel(user._id, novel._id)) {
+    throw badRequest('You already own the full novel', 409);
+  }
   const sub = await subscriptionContext(user, novel);
   if (sub.unmetered) {
     throw badRequest('Your subscription already includes these chapters', 409);
@@ -704,10 +728,11 @@ const quoteBulk = async ({ user, novel, chapters }) => {
   const rules = await loadRules();
   const ownedIds = await ownedChapterIds(user && user._id, novel._id);
   const sub = await subscriptionContext(user, novel);
+  const wholeNovel = await ownsWholeNovel(user && user._id, novel._id);
 
   // Nothing is payable for an account that reads free, so the quote is empty
   // and the totals below fall out as zero without a special case.
-  const payable = readsFree(user) || sub.unmetered
+  const payable = readsFree(user) || sub.unmetered || wholeNovel
     ? []
     : chapters
         .filter((chapter) => !ownedIds.has(String(chapter._id)))
@@ -746,6 +771,7 @@ const quoteBulk = async ({ user, novel, chapters }) => {
     discountPct,
     subscriberDiscountPct: sub.discountPct || undefined,
     includedInSubscription: sub.unmetered || undefined,
+    ownsFullNovel: wholeNovel || undefined,
     total,
     balance,
     canAfford: balance >= total,

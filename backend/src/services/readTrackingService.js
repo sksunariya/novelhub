@@ -135,4 +135,13 @@ const recordUnlock = async ({ chapter, novel, chapterNumber, creditsSpent, attri
   }
 };
 
-module.exports = { recordRead, recordGateImpression, recordUnlock, shouldTrack };
+/** Revenue that is not a chapter unlock (a full-novel purchase's share). */
+const recordRevenueOnly = async ({ chapter, novel, chapterNumber, attributedUsdMicros, day = null }) => {
+  try {
+    await bumpDaily({ attributedUsdMicros: attributedUsdMicros || 0 }, { chapter, novel, chapterNumber, day: day || dayKey() });
+  } catch (error) {
+    console.error('[readTracking] recordRevenueOnly failed:', error.message);
+  }
+};
+
+module.exports = { recordRead, recordGateImpression, recordUnlock, recordRevenueOnly, shouldTrack };

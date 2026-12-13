@@ -250,6 +250,18 @@ const listAllNovels = asyncHandler(async (req, res) => {
   res.json({ novels, total, page, pages: Math.ceil(total / limit) });
 });
 
+/**
+ * Full-novel price from an admin form. '' / null clears it back to the site
+ * default; otherwise a non-negative whole number of USD cents (0 = not sold whole).
+ */
+const parseFullNovelPrice = (raw) => {
+  if (raw === undefined) return { skip: true };
+  if (raw === null || raw === '' || raw === 'null') return { value: null };
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0) return { error: 'fullNovelPriceUsdCents must be a whole number of cents, 0 or more' };
+  return { value };
+};
+
 const createNovel = asyncHandler(async (req, res) => {
   const { title, author, synopsis, genres, tags, status, published, featured, coverUrl } = req.body;
   if (!title || !author) {
@@ -259,7 +271,10 @@ const createNovel = asyncHandler(async (req, res) => {
   if (req.body.readingGate && !gate) {
     return res.status(400).json({ message: 'readingGate must be valid JSON' });
   }
+  const fullPrice = parseFullNovelPrice(req.body.fullNovelPriceUsdCents);
+  if (fullPrice.error) return res.status(400).json({ message: fullPrice.error });
   const novel = await Novel.create({
+    ...(fullPrice.skip ? {} : { fullNovelPriceUsdCents: fullPrice.value }),
     title,
     author,
     synopsis: synopsis || '',
@@ -307,6 +322,9 @@ const updateNovel = asyncHandler(async (req, res) => {
     }
     novel.readingGate = { ...plainSubdoc(novel.readingGate), ...gate };
   }
+  const fullPrice = parseFullNovelPrice(req.body.fullNovelPriceUsdCents);
+  if (fullPrice.error) return res.status(400).json({ message: fullPrice.error });
+  if (!fullPrice.skip) novel.fullNovelPriceUsdCents = fullPrice.value;
   if (req.body.monetization) {
     const parsed = parseNovelMonetization(req.body.monetization);
     if (parsed.error) return res.status(400).json({ message: parsed.error });

@@ -450,6 +450,7 @@ const REVENUE_EVENT_KINDS = {
   SUBSCRIPTION_CYCLE: 'subscription_cycle', // unmetered cycle settled at close
   REFUND: 'refund',                 // negative: recognized revenue reversed
   ADJUSTMENT: 'adjustment',         // manual admin correction
+  NOVEL_PURCHASE: 'novel_purchase', // cash from a full-novel order, spread pro-rata over its chapters
 };
 
 // Bucket sizes the ranged analytics can group by. Mapped straight onto
@@ -486,6 +487,13 @@ const ORDER_STATUS = {
   DISPUTED: 'disputed',
   EXPIRED: 'expired',
   CANCELLED: 'cancelled',
+};
+
+// What an order buys. Orders created before full-novel purchases existed have
+// no `kind` and are credit-pack orders.
+const ORDER_KINDS = {
+  CREDITS: 'credits',
+  NOVEL: 'novel',
 };
 
 const WEBHOOK_STATUS = {
@@ -770,6 +778,7 @@ module.exports = {
   ZERO_DECIMAL_CURRENCIES,
   SETTLEMENT_MODES,
   ORDER_STATUS,
+  ORDER_KINDS,
   WEBHOOK_STATUS,
   PAYPAL_EVENTS,
   SUBSCRIPTION_STATUS,

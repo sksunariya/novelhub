@@ -33,6 +33,10 @@ const novelSchema = new mongoose.Schema(
       type: buildMonetizationSchema({ override: { type: Boolean, default: false } }),
       default: () => ({}),
     },
+    // Real-money price for buying the whole novel, in USD cents.
+    // null = use the site default (pricing.defaultFullNovelUsdCents);
+    // 0 = this novel is not sold whole.
+    fullNovelPriceUsdCents: { type: Number, default: null, min: 0 },
     // Optional link to an account, for revenue share. `author` above stays the
     // display string so nothing existing breaks.
     authorUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },

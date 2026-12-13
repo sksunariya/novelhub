@@ -39,6 +39,8 @@ const NovelsAdmin = () => {
   const [gate, setGate] = useState(EMPTY_GATE);
   const [money, setMoney] = useState(EMPTY_MONETIZATION);
   const [coverFile, setCoverFile] = useState(null);
+  // Full-novel price in dollars as typed. '' = use the site default.
+  const [fullPrice, setFullPrice] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -62,6 +64,7 @@ const NovelsAdmin = () => {
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
+    setFullPrice('');
     setGate(EMPTY_GATE);
     setMoney(EMPTY_MONETIZATION);
     setCoverFile(null);
@@ -83,6 +86,11 @@ const NovelsAdmin = () => {
     });
     setGate({ ...EMPTY_GATE, ...toGateForm(novel.readingGate), override: Boolean(novel.readingGate?.override) });
     setMoney(toMonetizationForm(novel.monetization));
+    setFullPrice(
+      novel.fullNovelPriceUsdCents === null || novel.fullNovelPriceUsdCents === undefined
+        ? ''
+        : (novel.fullNovelPriceUsdCents / 100).toFixed(2)
+    );
     setCoverFile(null);
     setError('');
     setEditing(novel);
@@ -97,6 +105,11 @@ const NovelsAdmin = () => {
       Object.entries(form).forEach(([key, val]) => body.append(key, val));
       body.append('readingGate', JSON.stringify(gatePayload(gate)));
       body.append('monetization', JSON.stringify(monetizationPayload(money)));
+      const dollars = String(fullPrice).trim();
+      if (dollars !== '' && !(Number(dollars) >= 0)) {
+        throw Object.assign(new Error('bad price'), { response: { data: { message: 'Full novel price must be 0 or more' } } });
+      }
+      body.append('fullNovelPriceUsdCents', dollars === '' ? '' : String(Math.round(Number(dollars) * 100)));
       if (coverFile) {
         body.append('cover', coverFile);
       }
@@ -286,6 +299,22 @@ const NovelsAdmin = () => {
                 <div>
                   <label htmlFor="nv-coverurl" className="mb-1 block text-sm font-medium text-silver">Or cover URL</label>
                   <input id="nv-coverurl" value={form.coverUrl} onChange={(e) => setForm((f) => ({ ...f, coverUrl: e.target.value }))} className={inputClass} placeholder="https://..." />
+                </div>
+                <div>
+                  <label htmlFor="nv-fullprice" className="mb-1 block text-sm font-medium text-silver">Full novel price (USD)</label>
+                  <input
+                    id="nv-fullprice"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={fullPrice}
+                    onChange={(e) => setFullPrice(e.target.value)}
+                    className={inputClass}
+                    placeholder="Blank = site default"
+                  />
+                  <p className="mt-1 text-xs text-silver-muted">
+                    What a reader pays to own every chapter, including ones published later. Leave blank to use the default from Settings → Pricing; 0 = not sold as a whole.
+                  </p>
                 </div>
                 <div className="flex gap-6 pt-1">
                   <label className="flex cursor-pointer items-center gap-2 text-sm text-silver">

@@ -49,6 +49,8 @@ jest.mock('../src/services/creditService', () => ({
   }),
 }));
 jest.mock('../src/services/subscriptionService', () => ({ activeFor: async () => null }));
+// Nobody in this suite bought a whole novel.
+jest.mock('../src/models/NovelAccess', () => ({ findOne: () => ({ select: async () => null }) }));
 
 const accessService = require('../src/services/accessService');
 const creditService = require('../src/services/creditService');
