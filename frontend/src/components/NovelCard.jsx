@@ -5,8 +5,8 @@ import { Star, BookOpen } from 'lucide-react';
 // Status as a coloured dot on a glass pill: readable over any cover art, and
 // the colour is never the only signal because the word is always there too.
 const STATUS_DOT = {
-  ongoing: 'bg-sky-400',
-  completed: 'bg-emerald-400',
+  ongoing: 'bg-emerald-400',
+  completed: 'bg-white',
   hiatus: 'bg-amber-400',
 };
 
