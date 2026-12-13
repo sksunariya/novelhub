@@ -27,6 +27,7 @@ export default {
       boxShadow: {
         glow: '0 0 24px rgba(220, 38, 38, 0.25)',
         card: '0 8px 30px rgba(0, 0, 0, 0.5)',
+        lift: '0 24px 48px -22px rgba(220, 38, 38, 0.55)',
       },
     },
   },
