@@ -324,3 +324,63 @@ describe('config section scoping', () => {
     expect(allowed).toEqual(registry.sections());
   });
 });
+
+describe('defaultOff privileges (copy_chapter_text)', () => {
+  const COPY = 'copy_chapter_text';
+
+  beforeEach(() => {
+    AdminModuleAccess.__reset();
+    moduleAccess.invalidate();
+  });
+
+  it('is registered as an off-by-default, API-only content module', () => {
+    const module = ADMIN_MODULES.find((m) => m.id === COPY);
+    expect(module).toBeTruthy();
+    expect(module.defaultOff).toBe(true);
+    expect(module.apiOnly).toBe(true);
+    expect(module.alwaysOn).toBeFalsy();
+    expect(module.superOnly).toBeFalsy();
+    expect(moduleAccess.listModules().find((m) => m.id === COPY).defaultOff).toBe(true);
+  });
+
+  it('is off for an admin with no decision stored anywhere', async () => {
+    const resolved = await moduleAccess.resolveForUser(admin());
+    expect(resolved.modules[COPY]).toBe(false);
+    expect(resolved.sources[COPY]).toBe('default');
+    expect(resolved.allowed).not.toContain(COPY);
+    expect(await moduleAccess.canAccess(admin(), COPY)).toBe(false);
+    expect(moduleAccess.hasCapability(await withCapabilities(admin()), COPY)).toBe(false);
+  });
+
+  it('leaves the permissive default of ordinary modules alone', async () => {
+    const resolved = await moduleAccess.resolveForUser(admin());
+    expect(resolved.modules.novels).toBe(true);
+  });
+
+  it('can be granted to every admin through the global default', async () => {
+    AdminModuleAccess.__set({ [COPY]: true });
+    expect(await moduleAccess.canAccess(admin(), COPY)).toBe(true);
+    expect(moduleAccess.hasCapability(await withCapabilities(admin()), COPY)).toBe(true);
+  });
+
+  it('can be granted to one admin, and a per-admin "off" beats a global grant', async () => {
+    expect(await moduleAccess.canAccess(admin({ [COPY]: true }), COPY)).toBe(true);
+    expect(moduleAccess.hasCapability(await withCapabilities(admin({ [COPY]: true })), COPY)).toBe(true);
+
+    AdminModuleAccess.__set({ [COPY]: true });
+    expect(await moduleAccess.canAccess(admin({ [COPY]: false }), COPY)).toBe(false);
+  });
+
+  it('is always on for a superadmin and never for a reader', async () => {
+    expect(await moduleAccess.canAccess(superAdmin, COPY)).toBe(true);
+    expect(moduleAccess.hasCapability(await withCapabilities({ ...superAdmin }), COPY)).toBe(true);
+    expect(moduleAccess.hasCapability(reader, COPY)).toBe(false);
+    expect(moduleAccess.hasCapability(null, COPY)).toBe(false);
+  });
+
+  it('fails closed when the matrix was never resolved', () => {
+    // Unlike ordinary modules, no background job needs this privilege.
+    expect(moduleAccess.hasCapability(admin(), COPY)).toBe(false);
+    expect(moduleAccess.hasCapability(admin(), 'moderation')).toBe(true);
+  });
+});

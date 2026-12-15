@@ -386,11 +386,14 @@ const Reader = () => {
 
   const closeReport = useCallback(() => setReportOpen(false), []);
 
-  // Chapter text is read-only for everyone, admins included: no selecting,
-  // copying, cutting, dragging or context menu. The CSS class stops selection;
-  // these handlers catch the paths CSS can't (keyboard shortcuts on a selection
-  // that started outside, the context menu's Copy, dragging text out).
-  const protectContent = true;
+  // Chapter text is read-only unless the API says this viewer may copy it:
+  // superadmins, and admins granted "Copy chapter text" in Admin → Access
+  // control. Everyone else gets no selecting, copying, cutting, dragging or
+  // context menu. The CSS class stops selection; these handlers catch the paths
+  // CSS can't (keyboard shortcuts on a selection that started outside, the
+  // context menu's Copy, dragging text out). Defaults to protected while the
+  // chapter loads or when the field is missing.
+  const protectContent = data?.canCopy !== true;
   const blockEvent = useCallback((e) => e.preventDefault(), []);
 
   useEffect(() => {

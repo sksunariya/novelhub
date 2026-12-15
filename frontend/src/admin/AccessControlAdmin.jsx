@@ -38,7 +38,7 @@ const byGroup = (modules) =>
   })).filter((section) => section.modules.length > 0);
 
 /** Visible / hidden switch. Locked modules render as an explanation, not a control. */
-const VisibilityToggle = ({ visible, disabled, onChange, lockReason }) => {
+const VisibilityToggle = ({ visible, disabled, onChange, lockReason, permission = false }) => {
   if (lockReason) {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs text-silver-muted">
@@ -61,7 +61,7 @@ const VisibilityToggle = ({ visible, disabled, onChange, lockReason }) => {
       }`}
     >
       {visible ? <Eye className="h-3 w-3" aria-hidden="true" /> : <EyeOff className="h-3 w-3" aria-hidden="true" />}
-      {visible ? 'Visible' : 'Hidden'}
+      {permission ? (visible ? 'Allowed' : 'Off') : visible ? 'Visible' : 'Hidden'}
     </button>
   );
 };
@@ -76,6 +76,14 @@ const ModuleLabel = ({ module }) => (
         title="Governs the API only — there is no screen for this in the portal yet"
       >
         API only
+      </span>
+    )}
+    {module.defaultOff && (
+      <span
+        className="rounded-full border border-amber-400/40 px-1.5 py-0.5 text-[10px] font-normal uppercase tracking-wide text-amber-300"
+        title="A privilege, not a screen — off for every admin until you allow it"
+      >
+        Off unless granted
       </span>
     )}
   </p>
@@ -131,10 +139,13 @@ const AccessControlAdmin = () => {
       // state may have just changed underneath us.
       const accounts = await listAdminAccounts();
       setAdmins(accounts.admins || []);
+      const permission = modules.find((m) => m.id === moduleId)?.defaultOff;
+      const on = permission ? 'allowed' : 'visible';
+      const off = permission ? 'off' : 'hidden';
       setFlash(
         visible === null
-          ? `${moduleId} has no global decision set — it falls back to visible.`
-          : `${moduleId} is now ${visible ? 'visible' : 'hidden'} for admins by default.`
+          ? `${moduleId} has no global decision set — it falls back to ${permission ? off : on}.`
+          : `${moduleId} is now ${visible ? on : off} for admins by default.`
       );
     } catch (error) {
       setFlash(error.response?.data?.message || 'Could not save that change');
@@ -153,7 +164,9 @@ const AccessControlAdmin = () => {
       await updateAdminAccess(selected._id, { [moduleId]: visible });
       const accounts = await listAdminAccounts();
       setAdmins(accounts.admins || []);
-      setFlash(`${moduleId} is now ${visible ? 'visible' : 'hidden'} for ${selected.username}.`);
+      const permission = modules.find((m) => m.id === moduleId)?.defaultOff;
+      const state = permission ? (visible ? 'allowed' : 'off') : visible ? 'visible' : 'hidden';
+      setFlash(`${moduleId} is now ${state} for ${selected.username}.`);
     } catch (error) {
       setFlash(error.response?.data?.message || 'Could not save that change');
     } finally {
@@ -264,7 +277,9 @@ const AccessControlAdmin = () => {
                     ? false
                     : module.alwaysOn
                       ? true
-                      : globals[module.id] !== false;
+                      : Object.prototype.hasOwnProperty.call(globals, module.id)
+                        ? globals[module.id]
+                        : !module.defaultOff;
                   const lockReason = module.superOnly
                     ? 'Superadmin only'
                     : module.alwaysOn
@@ -285,7 +300,7 @@ const AccessControlAdmin = () => {
                             type="button"
                             onClick={() => toggleGlobal(module.id, null)}
                             disabled={busy === module.id}
-                            title="Clear this decision — the module falls back to visible"
+                            title={`Clear this decision — the module falls back to ${module.defaultOff ? 'off' : 'visible'}`}
                             className="rounded-full border border-line p-1.5 text-silver-muted transition-colors hover:text-silver disabled:opacity-50"
                           >
                             <RotateCcw className="h-3 w-3" aria-hidden="true" />
@@ -295,6 +310,7 @@ const AccessControlAdmin = () => {
                           visible={visible}
                           disabled={busy === module.id}
                           lockReason={lockReason}
+                          permission={module.defaultOff}
                           onChange={(next) => toggleGlobal(module.id, next)}
                         />
                       </div>
@@ -410,7 +426,9 @@ const AccessControlAdmin = () => {
                             <div className="min-w-0">
                               <ModuleLabel module={module} />
                               <p className="mt-0.5 text-xs text-silver-muted">
-                                {SOURCE_LABEL[source] || module.description}
+                                {source === 'default' && module.defaultOff
+                                  ? 'off unless granted'
+                                  : SOURCE_LABEL[source] || module.description}
                               </p>
                             </div>
                             <div className="flex shrink-0 items-center gap-2 pt-0.5">
@@ -429,6 +447,7 @@ const AccessControlAdmin = () => {
                                 visible={visible}
                                 disabled={busy === module.id}
                                 lockReason={lockReason}
+                                permission={module.defaultOff}
                                 onChange={(next) => toggleForAdmin(module.id, next)}
                               />
                             </div>

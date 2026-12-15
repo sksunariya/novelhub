@@ -2,7 +2,8 @@
 //
 // Resolution is two-layer: a global baseline the superadmin sets for every
 // admin, and a sparse per-admin override map. Absent everywhere means visible —
-// see AdminModuleAccess for why the default is permissive.
+// see AdminModuleAccess for why the default is permissive — except for modules
+// marked `defaultOff`, which are off until granted.
 //
 // Superadmin short-circuits every path in this file. That is the point of the
 // role: it cannot be locked out of its own portal, including by itself.
@@ -135,7 +136,9 @@ const resolveForUser = async (user) => {
       sources[module.id] = 'global';
       continue;
     }
-    modules[module.id] = true;
+    // Permissive by default, except for modules that are privileges rather
+    // than part of the job — those stay off until someone grants them.
+    modules[module.id] = !module.defaultOff;
     sources[module.id] = 'default';
   }
 
@@ -164,7 +167,7 @@ const canAccess = async (user, moduleId) => {
   const globals = await getGlobalDefaults();
   if (Object.prototype.hasOwnProperty.call(globals, moduleId)) return globals[moduleId];
 
-  return true;
+  return !module.defaultOff;
 };
 
 // --- capabilities ---------------------------------------------------------
@@ -214,7 +217,10 @@ const hasCapability = (user, moduleId) => {
   if (isSuperAdmin(user)) return true;
   if (!isAdminRole(user)) return false;
   const caps = user[CAPABILITIES];
-  if (!caps) return true;
+  // Unresolved (jobs, scripts): full authority, except for defaultOff
+  // privileges, which nothing in the background needs and which must never be
+  // granted by an accident of where the check ran.
+  if (!caps) return !(MODULE_BY_ID.get(moduleId) || {}).defaultOff;
   return caps[moduleId] !== false;
 };
 
@@ -228,6 +234,7 @@ const listModules = () =>
     alwaysOn: Boolean(m.alwaysOn),
     superOnly: Boolean(m.superOnly),
     apiOnly: Boolean(m.apiOnly),
+    defaultOff: Boolean(m.defaultOff),
   }));
 
 module.exports = {

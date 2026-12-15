@@ -195,7 +195,8 @@ body::before {
   margin-bottom: 1.25em;
 }
 
-/* Nobody can select or copy chapter text (see Reader.jsx).
+/* Chapter text can't be selected or copied unless the viewer holds the
+   copy permission (see Reader.jsx).
    touch-callout stops the iOS long-press copy menu. */
 .reading-content.no-copy,
 .reading-content.no-copy * {

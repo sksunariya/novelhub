@@ -12,6 +12,7 @@ const {
   nextCheckpointAfter,
 } = require('../utils/readingGate');
 const accessService = require('../services/accessService');
+const moduleAccess = require('../services/moduleAccessService');
 const settingsService = require('../services/settingsService');
 const readTracking = require('../services/readTrackingService');
 const { serializeChapter, serializeChapterRef } = require('../utils/serializers');
@@ -151,6 +152,10 @@ const readChapter = asyncHandler(async (req, res) => {
     novel: novelInfo,
     ...navigation,
     gate: { locked: false, nextCheckpoint: nextCheckpointAfter(gate, number) },
+    // Whether the reader may lift the copy protection for this viewer. Granted
+    // per admin through Access control (module `copy_chapter_text`); always
+    // true for a superadmin, never for a reader.
+    canCopy: moduleAccess.hasCapability(req.user, 'copy_chapter_text'),
   });
 });
 

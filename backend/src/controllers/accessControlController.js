@@ -8,7 +8,9 @@ const User = require('../models/User');
 const AdminAuditLog = require('../models/AdminAuditLog');
 const moduleAccess = require('../services/moduleAccessService');
 const { asyncHandler } = require('../middlewares/errorHandler');
-const { ROLES, ADMIN_ROLES } = require('../config/constants');
+const { ROLES, ADMIN_ROLES, ADMIN_MODULES } = require('../config/constants');
+
+const defaultOffIds = new Set(ADMIN_MODULES.filter((m) => m.defaultOff).map((m) => m.id));
 
 const audit = (req, action, entityId, changes, note = '') =>
   AdminAuditLog.create({
@@ -84,7 +86,11 @@ const listAdmins = asyncHandler(async (req, res) => {
         visibility: resolved.modules,
         sources: resolved.sources,
         overrides: moduleAccess.getUserOverrides(user),
-        hiddenCount: Object.values(resolved.modules).filter((visible) => !visible).length,
+        // Off-by-default privileges (copying chapter text) are not "hidden"
+        // portal screens; counting them would show every admin as restricted.
+        hiddenCount: Object.entries(resolved.modules).filter(
+          ([id, visible]) => !visible && !defaultOffIds.has(id)
+        ).length,
       };
     })
   );

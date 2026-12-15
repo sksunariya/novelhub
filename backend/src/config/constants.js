@@ -45,7 +45,9 @@ const ELEVATED_PERMISSIONS = {
 // orphans stored settings, so treat ids as permanent.
 //
 // `alwaysOn` marks modules no toggle can remove; an admin with no dashboard has
-// no portal to land on. `superOnly` marks modules the superadmin never shares —
+// no portal to land on. `defaultOff` inverts the permissive default for a module
+// that is a privilege rather than part of the job (copying chapter text): with
+// no decision stored anywhere it resolves to off, so it has to be granted. `superOnly` marks modules the superadmin never shares —
 // they are invisible to admins regardless of what the matrix says.
 //
 // A module governs CAPABILITY, not just visibility. Several of these powers also
@@ -85,6 +87,16 @@ const ADMIN_MODULES = [
     description:
       'Problems readers report from the chapter reader — missing or broken text, formatting, typos, '
       + 'wrong order, access errors — and resolving or dismissing them.',
+  },
+  {
+    id: 'copy_chapter_text',
+    label: 'Copy chapter text',
+    group: ADMIN_MODULE_GROUPS.CONTENT,
+    description:
+      'Select and copy chapter text in the reader. Chapter text is copy-protected for everyone else. '
+      + 'Off unless granted — no portal screen, this switches the protection off for the admin.',
+    apiOnly: true,
+    defaultOff: true,
   },
   {
     id: 'carousel',
